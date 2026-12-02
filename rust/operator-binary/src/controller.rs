@@ -516,6 +516,7 @@ mod tests {
             affinity::StackableAffinity, networking::DomainName,
             product_image_selection::ResolvedProductImage,
         },
+        crd::containerdebug::{DEFAULT_INTERVAL, ValidatedContainerdebugConfig},
         k8s_openapi::api::core::v1::PodTemplateSpec,
         kube::{Client as KubeClient, Config, runtime::controller::Action},
         kvp::LabelValue,
@@ -674,7 +675,9 @@ mod tests {
             replicas: Some(replicas),
             config: ValidatedOpenSearchConfig {
                 affinity: StackableAffinity::default(),
-                containerdebug: stackable_operator::crd::containerdebug::ValidatedContainerdebugConfig::Enabled { interval: stackable_operator::crd::containerdebug::DEFAULT_INTERVAL },
+                containerdebug: ValidatedContainerdebugConfig::Enabled {
+                    interval: DEFAULT_INTERVAL,
+                },
                 discovery_service_exposed: true,
                 listener_class: ListenerClassName::from_str_unsafe("external-stable"),
                 logging: ValidatedLogging {

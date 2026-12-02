@@ -1456,6 +1456,7 @@ mod tests {
             affinity::StackableAffinity, networking::DomainName,
             product_image_selection::ResolvedProductImage, resources::Resources,
         },
+        crd::containerdebug::{DEFAULT_INTERVAL, ValidatedContainerdebugConfig},
         k8s_openapi::api::core::v1::PodTemplateSpec,
         kvp::LabelValue,
         product_logging::spec::AutomaticContainerLogConfig,
@@ -1567,7 +1568,9 @@ mod tests {
             replicas: Some(1),
             config: ValidatedOpenSearchConfig {
                 affinity: StackableAffinity::default(),
-                containerdebug: stackable_operator::crd::containerdebug::ValidatedContainerdebugConfig::Enabled { interval: stackable_operator::crd::containerdebug::DEFAULT_INTERVAL },
+                containerdebug: ValidatedContainerdebugConfig::Enabled {
+                    interval: DEFAULT_INTERVAL,
+                },
                 discovery_service_exposed: true,
                 listener_class: ListenerClassName::from_str_unsafe("cluster-internal"),
                 logging: ValidatedLogging {
@@ -1774,15 +1777,13 @@ mod tests {
     /// The command itself is owned (and tested) by operator-rs, so only the wiring is checked here.
     #[rstest]
     #[case::enabled(
-        stackable_operator::crd::containerdebug::ValidatedContainerdebugConfig::Enabled {
+        ValidatedContainerdebugConfig::Enabled {
             interval: Duration::from_minutes_unchecked(10)
         }
     )]
-    #[case::disabled(
-        stackable_operator::crd::containerdebug::ValidatedContainerdebugConfig::Disabled
-    )]
+    #[case::disabled(ValidatedContainerdebugConfig::Disabled)]
     fn test_build_stateful_set_starts_containerdebug_from_config(
-        #[case] containerdebug: stackable_operator::crd::containerdebug::ValidatedContainerdebugConfig,
+        #[case] containerdebug: ValidatedContainerdebugConfig,
     ) {
         let expected = containerdebug.background_command(
             stackable_operator::v2::product_logging::framework::STACKABLE_LOG_DIR,

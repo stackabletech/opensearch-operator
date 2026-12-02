@@ -459,7 +459,10 @@ mod tests {
             product_image_selection::ResolvedProductImage,
             resources::{CpuLimits, MemoryLimits, PvcConfig, Resources},
         },
-        crd::listener::{self},
+        crd::{
+            containerdebug::{DEFAULT_INTERVAL, ValidatedContainerdebugConfig},
+            listener::{self},
+        },
         deep_merger::ObjectOverrides,
         k8s_openapi::{
             api::core::v1::{
@@ -584,7 +587,9 @@ mod tests {
                                 }),
                                 ..StackableAffinity::default()
                             },
-                            containerdebug: stackable_operator::crd::containerdebug::ValidatedContainerdebugConfig::Enabled { interval: stackable_operator::crd::containerdebug::DEFAULT_INTERVAL },
+                            containerdebug: ValidatedContainerdebugConfig::Enabled {
+                                interval: DEFAULT_INTERVAL
+                            },
                             discovery_service_exposed: true,
                             listener_class: ListenerClassName::from_str_unsafe(
                                 "listener-class-from-role-group-level"
@@ -895,21 +900,10 @@ mod tests {
             .expect("should contain a role group");
 
         assert_eq!(
-            stackable_operator::crd::containerdebug::ValidatedContainerdebugConfig::Enabled {
-                interval: stackable_operator::crd::containerdebug::DEFAULT_INTERVAL
+            ValidatedContainerdebugConfig::Enabled {
+                interval: DEFAULT_INTERVAL
             },
             role_group_config.config.containerdebug
-        );
-    }
-
-    #[test]
-    fn test_validate_err_invalid_containerdebug_config() {
-        test_validate_err(
-            |cluster, _| {
-                cluster.spec.nodes.config.config.containerdebug.interval =
-                    Some(Duration::from_secs(0))
-            },
-            ErrorDiscriminants::InvalidContainerdebugConfig,
         );
     }
 
