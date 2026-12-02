@@ -38,8 +38,7 @@ use stackable_operator::{
     },
     kvp::{Annotation, Annotations, Label, Labels},
     product_logging::framework::{
-        VECTOR_CONFIG_FILE, calculate_log_volume_size_limit, create_vector_shutdown_file_command,
-        remove_vector_shutdown_file_command,
+        VECTOR_CONFIG_FILE, calculate_log_volume_size_limit, manage_vector_shutdown_file_command,
     },
     utils::COMMON_BASH_TRAP_FUNCTIONS,
     v2::{
@@ -765,7 +764,7 @@ impl<'a> RoleGroupBuilder<'a> {
             ])
             .args(vec![format!(
                 "{COMMON_BASH_TRAP_FUNCTIONS}\n\
-                {remove_vector_shutdown_file_command}\n\
+                {manage_vector_shutdown_file_command}\n\
                 prepare_signal_handlers\n\
                 if command -v containerdebug >/dev/null 2>&1; then\n\
                 mkdir --parents \"${file_log_directory}\" || true\n\
@@ -774,14 +773,11 @@ impl<'a> RoleGroupBuilder<'a> {
                 echo >&2 \"containerdebug not installed; Proceed without it.\"\n\
                 fi\n\
                 ./opensearch-docker-entrypoint.sh {extra_args} &\n\
-                wait_for_termination $!\n\
-                {create_vector_shutdown_file_command}",
+                wait_for_termination $!",
                 extra_args = self.role_group_config.cli_overrides_to_vec().join(" "),
                 file_log_directory = ENV_VAR_NAME_FILE_LOG_DIRECTORY.as_ref(),
-                remove_vector_shutdown_file_command =
-                    remove_vector_shutdown_file_command(STACKABLE_LOG_DIR),
-                create_vector_shutdown_file_command =
-                    create_vector_shutdown_file_command(STACKABLE_LOG_DIR),
+                manage_vector_shutdown_file_command =
+                    manage_vector_shutdown_file_command(STACKABLE_LOG_DIR),
             )])
             .add_env_vars(self.node_config.environment_variables())
             .add_volume_mounts(volume_mounts)
@@ -2053,16 +2049,15 @@ mod tests {
                     "prepare_signal_handlers()\n",
                     "{\n",
                     "    unset term_child_pid\n",
-                    "    unset term_kill_needed\n",
                     "    trap 'handle_term_signal' TERM\n",
                     "}\n",
                     "\n",
                     "handle_term_signal()\n",
                     "{\n",
-                    "    if [ \"${term_child_pid}\" ]; then\n",
+                    "    if [ -n \"${term_child_pid:-}\" ]; then\n",
                     "        kill -TERM \"${term_child_pid}\" 2>/dev/null\n",
                     "    else\n",
-                    "        term_kill_needed=\"yes\"\n",
+                    "        exit 143\n",
                     "    fi\n",
                     "}\n",
                     "\n",
@@ -2070,16 +2065,25 @@ mod tests {
                     "{\n",
                     "    set +e\n",
                     "    term_child_pid=$1\n",
-                    "    if [[ -v term_kill_needed ]]; then\n",
-                    "        kill -TERM \"${term_child_pid}\" 2>/dev/null\n",
-                    "    fi\n",
                     "    wait ${term_child_pid} 2>/dev/null\n",
+                    "    term_child_status=$?\n",
+                    "    while [ \"${term_child_status}\" -gt 128 ] && kill -0 \"${term_child_pid}\" 2>/dev/null; do\n",
+                    "        wait ${term_child_pid} 2>/dev/null\n",
+                    "        term_child_status=$?\n",
+                    "    done\n",
                     "    trap - TERM\n",
-                    "    wait ${term_child_pid} 2>/dev/null\n",
+                    "    if [ \"${term_child_status}\" -gt 128 ]; then\n",
+                    "        wait ${term_child_pid} 2>/dev/null\n",
+                    "        term_child_final_status=$?\n",
+                    "        if [ \"${term_child_final_status}\" -ne 127 ]; then\n",
+                    "            term_child_status=${term_child_final_status}\n",
+                    "        fi\n",
+                    "    fi\n",
                     "    set -e\n",
+                    "    return ${term_child_status}\n",
                     "}\n",
                     "\n",
-                    "rm -f /stackable/log/_vector/shutdown\n",
+                    "rm -f /stackable/log/_vector/shutdown && trap 'mkdir -p /stackable/log/_vector && touch /stackable/log/_vector/shutdown' EXIT\n",
                     "prepare_signal_handlers\n",
                     "if command -v containerdebug >/dev/null 2>&1; then\n",
                     "mkdir --parents \"$FILE_LOG_DIRECTORY\" || true\n",
@@ -2088,8 +2092,7 @@ mod tests {
                     "echo >&2 \"containerdebug not installed; Proceed without it.\"\n",
                     "fi\n",
                     "./opensearch-docker-entrypoint.sh  &\n",
-                    "wait_for_termination $!\n",
-                    "mkdir -p /stackable/log/_vector && touch /stackable/log/_vector/shutdown"
+                    "wait_for_termination $!"
                 )
             ],
             "command": [
