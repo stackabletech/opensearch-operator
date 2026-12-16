@@ -4,76 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
-### Added
-
-- Add the `config.containerdebug` field to roles and role groups ([#211]).
-
-[#211]: https://github.com/stackabletech/opensearch-operator/pull/211
-
-## [26.11.0] - 2026-11-20
-
-## [26.11.0-rc1] - 2026-11-19
-
-### Added
-
-- Support floating tags for product images via the new `spec.image.stackableVersionPolicy` field
-  ([#186]).
-- Add support for OpenSearch 3.8.0, deprecate 3.6.0 and remove support for 3.4.0 ([#189]).
-- Add `/ready` endpoint to the operator Deployment, which reports the CRD installation status ([#190]).
-- The logs of the `containerdebug` process are now collected by the Vector agent and forwarded to
-  the Vector aggregator. The operator enables the file logs of containerdebug for this, with an
-  hourly rotation that keeps at most two files ([#205]).
-
-### Changed
-
-- Bump stackable-operator to 0.121.0 ([#166], [#171], [#186], [#190], [#198]).
-- BREAKING: `spec.image.stackableVersion` must now be a full, valid semver version, e.g. `26.7.1`.
-  Abbreviated values such as `26.7` are no longer accepted ([#186]).
-- BREAKING: `spec.image.pullPolicy` now defaults to `IfNotPresent` for non-floating tags instead of
-  always defaulting to `Always` ([#186]).
-- BREAKING: Remove the `app.kubernetes.io/version` label from the listener PVC templates of the
-  StatefulSets (previously set to the product version). StatefulSets created by older operator
-  versions cannot be updated in place: after the operator upgrade, delete each nodes StatefulSet
-  so that the operator immediately recreates it with the new labels ([#171]).
-- `envOverrides` names are now validated by the shared `EnvVarName` type rather than by
-  operator-specific validation code ([#171]).
-- All product containers now run with `securityContext.runAsNonRoot` set to `true` to improve security ([#172]).
-- All pods now set `securityContext.seccompProfile.type` to `RuntimeDefault` ([#198]).
-- The operator now early-exits the reconcile action when the cluster is marked for deletion ([#179]).
-- Support Vector 0.58.0 ([#195], [#197], [#199]).
-- Replace the unmaintained `serde_yaml` crate with `yaml_serde` ([#198]).
-- The operator Deployment runs with a restricted security context and a read-only root filesystem, so it can be deployed into namespaces that enforce the `restricted` Pod Security Standard ([#201]).
-
-### Removed
-
-- Remove support for node certificates whose distinguished names lack domain components, i.e. the
-  allowed node DN `CN=generated certificate for pod`. This entry was only required to make the
-  transition from SDP 26.3 to 26.7 possible. Since SDP 26.7, the generated certificates contain the
-  domain components, so the fallback is no longer needed in SDP 26.11 ([#202]).
-
-### Fixed
-
-- Fix a longstanding problem of including empty `categories`, `shortNames` and `additionalPrinterColumns` in the CRDs,
-  which could cause problems with GitOps tools (e.g. ArgoCD) reporting a diff in the custom resources.
-  See [our internal issue](https://github.com/stackabletech/hdfs-operator/issues/626) and [the fix](https://github.com/kube-rs/kube/pull/2042) for details ([#172]).
-- The `containerdebug` process is started again. It was guarded with `command --search`, which is
-  fish syntax and fails in bash, so the guard was always false and containerdebug never ran
-  ([#205]).
-
-[#166]: https://github.com/stackabletech/opensearch-operator/pull/166
-[#171]: https://github.com/stackabletech/opensearch-operator/pull/171
-[#172]: https://github.com/stackabletech/opensearch-operator/pull/172
-[#179]: https://github.com/stackabletech/opensearch-operator/pull/179
-[#186]: https://github.com/stackabletech/opensearch-operator/pull/186
-[#189]: https://github.com/stackabletech/opensearch-operator/pull/189
-[#190]: https://github.com/stackabletech/opensearch-operator/pull/190
-[#195]: https://github.com/stackabletech/opensearch-operator/pull/195
-[#197]: https://github.com/stackabletech/opensearch-operator/pull/197
-[#198]: https://github.com/stackabletech/opensearch-operator/pull/198
-[#199]: https://github.com/stackabletech/opensearch-operator/pull/199
-[#201]: https://github.com/stackabletech/opensearch-operator/pull/201
-[#202]: https://github.com/stackabletech/opensearch-operator/pull/202
-[#205]: https://github.com/stackabletech/opensearch-operator/pull/205
+## [26.7.1] - 2026-12-16
 
 ## [26.7.0] - 2026-07-21
 
@@ -87,7 +18,7 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
-- Bump stackable-operator to 0.113.3 ([#158]).
+- BUmp stackable-operator to 0.113.3 ([#158]).
 - Document Helm deployed RBAC permissions and remove unnecessary permissions ([#129]).
 - BREAKING: `configOverrides` now only accepts the known config file `opensearch.yml`.
   Previously, arbitrary file names were silently accepted and ignored ([#137]).
