@@ -48,7 +48,7 @@ use stackable_operator::{
     },
 };
 use strum::{Display, EnumDiscriminants, EnumIter, IntoStaticStr};
-use update_status::update_status;
+use update_status::{update_status, update_status_after_error};
 use validate::validate;
 
 use crate::{controller::preprocess::preprocess, crd::v1alpha1};
@@ -446,48 +446,64 @@ pub async fn reconcile(
         return Ok(Action::await_change());
     }
 
-    let cluster = object
-        .0
-        .as_ref()
-        .map_err(stackable_operator::kube::core::error_boundary::InvalidObject::clone)
-        .context(DeserializeClusterDefinitionSnafu)?
-        .clone();
+    // The steps which can fail are run in a block, so that `?` leaves only the block and the
+    // status is still updated afterwards.
+    let result: Result<(v1alpha1::OpenSearchCluster, KubernetesResources<Applied>)> = async {
+        let cluster = object
+            .0
+            .as_ref()
+            .map_err(stackable_operator::kube::core::error_boundary::InvalidObject::clone)
+            .context(DeserializeClusterDefinitionSnafu)?
+            .clone();
 
-    // dereference (client required)
-    let dereferenced_objects = dereference(&context.client, &cluster)
+        // dereference (client required)
+        let dereferenced_objects = dereference(&context.client, &cluster)
+            .await
+            .context(DereferenceSnafu)?;
+
+        // preprocess (no client required)
+        let preprocessed_cluster = preprocess(cluster);
+
+        // validate (no client required)
+        let validated_cluster = validate(
+            &context.names,
+            &context.operator_environment,
+            &preprocessed_cluster,
+            &dereferenced_objects,
+        )
+        .context(ValidateClusterSnafu)?;
+
+        // build (no client required; infallible)
+        let prepared_resources = build(&context.names, validated_cluster.clone());
+
+        // apply (client required)
+        let apply_strategy =
+            ClusterResourceApplyStrategy::from(&preprocessed_cluster.spec.cluster_operation);
+        let applied_resources = Applier::new(
+            &context.client,
+            &context.names,
+            &validated_cluster.name,
+            &validated_cluster.namespace,
+            &validated_cluster.uid,
+            apply_strategy,
+            &preprocessed_cluster.spec.object_overrides,
+        )
+        .apply(prepared_resources)
         .await
-        .context(DereferenceSnafu)?;
+        .context(ApplyResourcesSnafu)?;
 
-    // preprocess (no client required)
-    let preprocessed_cluster = preprocess(cluster);
+        Ok((preprocessed_cluster, applied_resources))
+    }
+    .await;
 
-    // validate (no client required)
-    let validated_cluster = validate(
-        &context.names,
-        &context.operator_environment,
-        &preprocessed_cluster,
-        &dereferenced_objects,
-    )
-    .context(ValidateClusterSnafu)?;
-
-    // build (no client required; infallible)
-    let prepared_resources = build(&context.names, validated_cluster.clone());
-
-    // apply (client required)
-    let apply_strategy =
-        ClusterResourceApplyStrategy::from(&preprocessed_cluster.spec.cluster_operation);
-    let applied_resources = Applier::new(
-        &context.client,
-        &context.names,
-        &validated_cluster.name,
-        &validated_cluster.namespace,
-        &validated_cluster.uid,
-        apply_strategy,
-        &preprocessed_cluster.spec.object_overrides,
-    )
-    .apply(prepared_resources)
-    .await
-    .context(ApplyResourcesSnafu)?;
+    let (preprocessed_cluster, applied_resources) = match result {
+        Ok(reconciled) => reconciled,
+        Err(error) => {
+            // update status (client required)
+            update_status_after_error(&context.client, &context.names, &object).await;
+            return Err(error);
+        }
+    };
 
     // not necessary in this controller: create discovery ConfigMap based on the applied resources (client required)
 
