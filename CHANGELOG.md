@@ -8,10 +8,10 @@ All notable changes to this project will be documented in this file.
 
 - Add `status.observedGeneration` to the status of the OpenSearchCluster. It is the
   `metadata.generation` which was last reconciled successfully. If it is lower than the current
-  one, then the current spec is not applied ([#XXXX]).
+  one, then the current spec is not applied ([#216]).
 - Add `status.reconciledByOperatorVersion` to the status of the OpenSearchCluster. It is the version of
   the operator which last reconciled the cluster successfully, so it shows whether the cluster
-  was reconciled after an operator upgrade ([#XXXX]).
+  was reconciled after an operator upgrade ([#216]).
 
 ### Changed
 
@@ -33,10 +33,10 @@ All notable changes to this project will be documented in this file.
 - Update the conditions of the OpenSearchCluster if the reconciliation failed. Before, they kept
   showing the state of the last successful reconciliation, e.g. `Available=True` or
   `ReconciliationPaused=True`. The error itself is not part of the status, it is only published
-  as an Event ([#XXXX]).
+  as an Event ([#216]).
 
 [#212]: https://github.com/stackabletech/opensearch-operator/pull/212
-[#XXXX]: https://github.com/stackabletech/opensearch-operator/pull/XXXX
+[#216]: https://github.com/stackabletech/opensearch-operator/pull/216
 
 ## [26.11.0] - 2026-11-20
 
