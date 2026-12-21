@@ -2104,6 +2104,13 @@ mod tests {
             ]),
         };
 
+        let expected_container_security_context = json!({
+            "allowPrivilegeEscalation": false,
+            "capabilities": {
+                "drop": ["ALL"]
+            }
+        });
+
         let expected_opensearch_container = json!({
             "args": [
                 concat!(
@@ -2112,6 +2119,9 @@ mod tests {
                     "{\n",
                     "    unset term_child_pid\n",
                     "    trap 'handle_term_signal' TERM\n",
+                    "    if [[ -v stackable_sigterm_received ]]; then\n",
+                    "        exit 143\n",
+                    "    fi\n",
                     "}\n",
                     "\n",
                     "handle_term_signal()\n",
@@ -2145,7 +2155,26 @@ mod tests {
                     "    return ${term_child_status}\n",
                     "}\n",
                     "\n",
-                    "rm -f /stackable/log/_vector/shutdown && trap 'mkdir -p /stackable/log/_vector && touch /stackable/log/_vector/shutdown' EXIT\n",
+                    "{\n",
+                    "stackable_run_exit_hooks() {\n",
+                    "    if [[ ${stackable_wait_for_tee_shell-} == \"$BASHPID\" ]]; then\n",
+                    "        stackable_wait_for_tee\n",
+                    "    fi\n",
+                    "    if [[ ${stackable_vector_shutdown_shell-} == \"$BASHPID\" ]]; then\n",
+                    "        stackable_create_vector_shutdown_file\n",
+                    "    fi\n",
+                    "}\n",
+                    "stackable_create_vector_shutdown_file() {\n",
+                    "    mkdir -p /stackable/log/_vector && touch /stackable/log/_vector/shutdown\n",
+                    "}\n",
+                    "stackable_record_sigterm() {\n",
+                    "    stackable_sigterm_received=1\n",
+                    "}\n",
+                    "[[ -n $(trap -p TERM) ]] || trap stackable_record_sigterm TERM\n",
+                    "rm -f /stackable/log/_vector/shutdown &&\n",
+                    "    stackable_vector_shutdown_shell=$BASHPID &&\n",
+                    "    trap stackable_run_exit_hooks EXIT\n",
+                    "}\n",
                     "prepare_signal_handlers\n",
                     "if command -v containerdebug >/dev/null 2>&1; then\n",
                     "mkdir --parents \"$FILE_LOG_DIRECTORY\" || true\n",
@@ -2236,6 +2265,7 @@ mod tests {
                 "timeoutSeconds": 3
             },
             "resources": {},
+            "securityContext": expected_container_security_context,
             "startupProbe": {
                 "failureThreshold": 30,
                 "initialDelaySeconds": 5,
@@ -2337,6 +2367,7 @@ mod tests {
                     "memory": "128Mi",
                 },
             },
+            "securityContext": expected_container_security_context,
             "volumeMounts": [
                 {
                     "mountPath": "/stackable/config/vector.yaml",
@@ -2422,6 +2453,7 @@ mod tests {
                     "memory": "512Mi",
                 },
             },
+            "securityContext": expected_container_security_context,
             "volumeMounts": [
                 {
                     "mountPath": "/stackable/opensearch/config/tls/tls.crt",
@@ -2524,6 +2556,7 @@ mod tests {
             "imagePullPolicy": "Always",
             "name": "init-keystore",
             "resources": {},
+            "securityContext": expected_container_security_context,
             "volumeMounts": [
                 {
                     "mountPath": "/stackable/opensearch/initialized-keystore",
@@ -2573,6 +2606,7 @@ mod tests {
                     "memory": "128Mi",
                 },
             },
+            "securityContext": expected_container_security_context,
             "volumeMounts": [
                 {
                     "mountPath": "/stackable/tls-server/ca.crt",
