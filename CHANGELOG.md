@@ -4,6 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+<<<<<<< HEAD
 ### Changed
 
 - Bump `stackable-operator` to 0.123.0 ([#212]).
@@ -23,6 +24,17 @@ All notable changes to this project will be documented in this file.
   is now rejected with a reconciliation error ([#212]).
 
 [#212]: https://github.com/stackabletech/opensearch-operator/pull/212
+=======
+### Added
+
+- Add the `config.containerdebug` field to roles and role groups ([#211]).
+
+[#211]: https://github.com/stackabletech/opensearch-operator/pull/211
+
+## [26.7.1] - 2026-12-16
+
+This release only contains dependency updates.
+>>>>>>> origin/main
 
 ## [26.11.0] - 2026-11-20
 

@@ -22,7 +22,7 @@ use stackable_operator::{
         product_image_selection::ResolvedProductImage,
     },
     constant,
-    crd::listener,
+    crd::{containerdebug::ValidatedContainerdebugConfig, listener},
     k8s_openapi::api::{
         apps::v1::StatefulSet,
         core::v1::{ConfigMap, Service, ServiceAccount},
@@ -180,6 +180,7 @@ pub struct DereferencedObjects {
 #[derive(Clone, Debug, PartialEq)]
 pub struct ValidatedOpenSearchConfig {
     pub affinity: StackableAffinity,
+    pub containerdebug: ValidatedContainerdebugConfig,
     pub discovery_service_exposed: bool,
     pub listener_class: ListenerClassName,
     pub logging: ValidatedLogging,
@@ -515,6 +516,7 @@ mod tests {
             affinity::StackableAffinity, networking::DomainName,
             product_image_selection::ResolvedProductImage,
         },
+        crd::containerdebug::{DEFAULT_INTERVAL, ValidatedContainerdebugConfig},
         k8s_openapi::api::core::v1::PodTemplateSpec,
         kube::{Client as KubeClient, Config, runtime::controller::Action},
         kvp::LabelValue,
@@ -673,6 +675,9 @@ mod tests {
             replicas: Some(replicas),
             config: ValidatedOpenSearchConfig {
                 affinity: StackableAffinity::default(),
+                containerdebug: ValidatedContainerdebugConfig::Enabled {
+                    interval: DEFAULT_INTERVAL,
+                },
                 discovery_service_exposed: true,
                 listener_class: ListenerClassName::from_str_unsafe("external-stable"),
                 logging: ValidatedLogging {

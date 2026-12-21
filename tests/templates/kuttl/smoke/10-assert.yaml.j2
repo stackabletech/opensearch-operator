@@ -101,7 +101,7 @@ spec:
           prepare_signal_handlers
           if command -v containerdebug >/dev/null 2>&1; then
           mkdir --parents "$FILE_LOG_DIRECTORY" || true
-          containerdebug --output=/stackable/log/containerdebug-state.json --loop &
+          containerdebug --output=/stackable/log/containerdebug-state.json --loop=30m &
           else
           echo >&2 "containerdebug not installed; Proceed without it."
           fi
@@ -594,7 +594,7 @@ spec:
           prepare_signal_handlers
           if command -v containerdebug >/dev/null 2>&1; then
           mkdir --parents "$FILE_LOG_DIRECTORY" || true
-          containerdebug --output=/stackable/log/containerdebug-state.json --loop &
+          containerdebug --output=/stackable/log/containerdebug-state.json --loop=30m &
           else
           echo >&2 "containerdebug not installed; Proceed without it."
           fi
