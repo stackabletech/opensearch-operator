@@ -358,6 +358,7 @@ mod tests {
             product_image_selection::{ProductImage, ResolvedProductImage},
             resources::Resources,
         },
+        crd::containerdebug::{DEFAULT_INTERVAL, ValidatedContainerdebugConfig},
         k8s_openapi::api::core::v1::PodTemplateSpec,
         kvp::LabelValue,
         product_logging::spec::AutomaticContainerLogConfig,
@@ -412,6 +413,9 @@ mod tests {
             replicas: Some(1),
             config: ValidatedOpenSearchConfig {
                 affinity: StackableAffinity::default(),
+                containerdebug: ValidatedContainerdebugConfig::Enabled {
+                    interval: DEFAULT_INTERVAL,
+                },
                 discovery_service_exposed: true,
                 listener_class: ListenerClassName::from_str_unsafe("cluster-internal"),
                 logging: ValidatedLogging {

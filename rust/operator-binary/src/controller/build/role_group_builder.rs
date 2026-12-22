@@ -768,7 +768,7 @@ impl<'a> RoleGroupBuilder<'a> {
                 prepare_signal_handlers\n\
                 if command -v containerdebug >/dev/null 2>&1; then\n\
                 mkdir --parents \"${file_log_directory}\" || true\n\
-                containerdebug --output={STACKABLE_LOG_DIR}/containerdebug-state.json --loop &\n\
+                {containerdebug_command}\n\
                 else\n\
                 echo >&2 \"containerdebug not installed; Proceed without it.\"\n\
                 fi\n\
@@ -778,6 +778,12 @@ impl<'a> RoleGroupBuilder<'a> {
                 file_log_directory = ENV_VAR_NAME_FILE_LOG_DIRECTORY.as_ref(),
                 manage_vector_shutdown_file_command =
                     manage_vector_shutdown_file_command(STACKABLE_LOG_DIR),
+                containerdebug_command = self
+                    .role_group_config
+                    .config
+                    .containerdebug
+                    .background_command(STACKABLE_LOG_DIR)
+                    .unwrap_or_default(),
             )])
             .add_env_vars(self.node_config.environment_variables())
             .add_volume_mounts(volume_mounts)
@@ -1446,6 +1452,7 @@ mod tests {
             affinity::StackableAffinity, networking::DomainName,
             product_image_selection::ResolvedProductImage, resources::Resources,
         },
+        crd::containerdebug::{DEFAULT_INTERVAL, ValidatedContainerdebugConfig},
         k8s_openapi::api::core::v1::PodTemplateSpec,
         kvp::LabelValue,
         product_logging::spec::AutomaticContainerLogConfig,
@@ -1557,6 +1564,9 @@ mod tests {
             replicas: Some(1),
             config: ValidatedOpenSearchConfig {
                 affinity: StackableAffinity::default(),
+                containerdebug: ValidatedContainerdebugConfig::Enabled {
+                    interval: DEFAULT_INTERVAL,
+                },
                 discovery_service_exposed: true,
                 listener_class: ListenerClassName::from_str_unsafe("cluster-internal"),
                 logging: ValidatedLogging {
@@ -1756,6 +1766,58 @@ mod tests {
                 }
             }),
             config_map
+        );
+    }
+
+    /// The opensearch container starts `containerdebug` from the role group's validated config.
+    /// The command itself is owned (and tested) by operator-rs, so only the wiring is checked here.
+    #[rstest]
+    #[case::enabled(
+        ValidatedContainerdebugConfig::Enabled {
+            interval: Duration::from_minutes_unchecked(10)
+        }
+    )]
+    #[case::disabled(ValidatedContainerdebugConfig::Disabled)]
+    fn test_build_stateful_set_starts_containerdebug_from_config(
+        #[case] containerdebug: ValidatedContainerdebugConfig,
+    ) {
+        let expected = containerdebug.background_command(
+            stackable_operator::v2::product_logging::framework::STACKABLE_LOG_DIR,
+        );
+        let mut cluster = validated_cluster(TestSecurityMode::Disabled);
+        cluster
+            .role_group_configs
+            .values_mut()
+            .next()
+            .expect("should contain a role group")
+            .config
+            .containerdebug = containerdebug;
+        let context_names = context_names();
+        let role_group_builder = role_group_builder(&cluster, &context_names);
+
+        let args = role_group_builder
+            .build_stateful_set()
+            .spec
+            .and_then(|spec| spec.template.spec)
+            .expect("should have a pod spec")
+            .containers
+            .into_iter()
+            .find(|container| {
+                container.name
+                    == v1alpha1::Container::OpenSearch
+                        .to_container_name()
+                        .to_string()
+            })
+            .and_then(|container| container.args)
+            .expect("the opensearch container should have args")
+            .join("\n");
+
+        assert_eq!(
+            expected.as_deref(),
+            args.lines()
+                .map(str::trim)
+                .find(|line| line.starts_with("containerdebug ")),
+            "args: {args}"
         );
     }
 
@@ -2042,6 +2104,13 @@ mod tests {
             ]),
         };
 
+        let expected_container_security_context = json!({
+            "allowPrivilegeEscalation": false,
+            "capabilities": {
+                "drop": ["ALL"]
+            }
+        });
+
         let expected_opensearch_container = json!({
             "args": [
                 concat!(
@@ -2050,6 +2119,9 @@ mod tests {
                     "{\n",
                     "    unset term_child_pid\n",
                     "    trap 'handle_term_signal' TERM\n",
+                    "    if [[ -v stackable_sigterm_received ]]; then\n",
+                    "        exit 143\n",
+                    "    fi\n",
                     "}\n",
                     "\n",
                     "handle_term_signal()\n",
@@ -2083,11 +2155,30 @@ mod tests {
                     "    return ${term_child_status}\n",
                     "}\n",
                     "\n",
-                    "rm -f /stackable/log/_vector/shutdown && trap 'mkdir -p /stackable/log/_vector && touch /stackable/log/_vector/shutdown' EXIT\n",
+                    "{\n",
+                    "stackable_run_exit_hooks() {\n",
+                    "    if [[ ${stackable_wait_for_tee_shell-} == \"$BASHPID\" ]]; then\n",
+                    "        stackable_wait_for_tee\n",
+                    "    fi\n",
+                    "    if [[ ${stackable_vector_shutdown_shell-} == \"$BASHPID\" ]]; then\n",
+                    "        stackable_create_vector_shutdown_file\n",
+                    "    fi\n",
+                    "}\n",
+                    "stackable_create_vector_shutdown_file() {\n",
+                    "    mkdir -p /stackable/log/_vector && touch /stackable/log/_vector/shutdown\n",
+                    "}\n",
+                    "stackable_record_sigterm() {\n",
+                    "    stackable_sigterm_received=1\n",
+                    "}\n",
+                    "[[ -n $(trap -p TERM) ]] || trap stackable_record_sigterm TERM\n",
+                    "rm -f /stackable/log/_vector/shutdown &&\n",
+                    "    stackable_vector_shutdown_shell=$BASHPID &&\n",
+                    "    trap stackable_run_exit_hooks EXIT\n",
+                    "}\n",
                     "prepare_signal_handlers\n",
                     "if command -v containerdebug >/dev/null 2>&1; then\n",
                     "mkdir --parents \"$FILE_LOG_DIRECTORY\" || true\n",
-                    "containerdebug --output=/stackable/log/containerdebug-state.json --loop &\n",
+                    "containerdebug --output=/stackable/log/containerdebug-state.json --loop=30m &\n",
                     "else\n",
                     "echo >&2 \"containerdebug not installed; Proceed without it.\"\n",
                     "fi\n",
@@ -2174,6 +2265,7 @@ mod tests {
                 "timeoutSeconds": 3
             },
             "resources": {},
+            "securityContext": expected_container_security_context,
             "startupProbe": {
                 "failureThreshold": 30,
                 "initialDelaySeconds": 5,
@@ -2275,6 +2367,7 @@ mod tests {
                     "memory": "128Mi",
                 },
             },
+            "securityContext": expected_container_security_context,
             "volumeMounts": [
                 {
                     "mountPath": "/stackable/config/vector.yaml",
@@ -2360,6 +2453,7 @@ mod tests {
                     "memory": "512Mi",
                 },
             },
+            "securityContext": expected_container_security_context,
             "volumeMounts": [
                 {
                     "mountPath": "/stackable/opensearch/config/tls/tls.crt",
@@ -2462,6 +2556,7 @@ mod tests {
             "imagePullPolicy": "Always",
             "name": "init-keystore",
             "resources": {},
+            "securityContext": expected_container_security_context,
             "volumeMounts": [
                 {
                     "mountPath": "/stackable/opensearch/initialized-keystore",
@@ -2511,6 +2606,7 @@ mod tests {
                     "memory": "128Mi",
                 },
             },
+            "securityContext": expected_container_security_context,
             "volumeMounts": [
                 {
                     "mountPath": "/stackable/tls-server/ca.crt",

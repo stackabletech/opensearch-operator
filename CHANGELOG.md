@@ -6,6 +6,7 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- Add the `config.containerdebug` field to roles and role groups ([#211]).
 - Add `status.observedGeneration` to the status of the OpenSearchCluster. It is the
   `metadata.generation` which was last reconciled successfully. If it is lower than the current
   one, then the current spec is not applied ([#216]).
@@ -15,7 +16,9 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
-- Bump `stackable-operator` to 0.123.0 ([#212]).
+- Bump `stackable-operator` to 0.124.0 ([#212]).
+- All containers the operator creates now set `allowPrivilegeEscalation: false` and drop all
+  capabilities, so product Pods meet the `restricted` Pod Security Standard ([#212]).
 
 ### Fixed
 
@@ -35,8 +38,13 @@ All notable changes to this project will be documented in this file.
   `ReconciliationPaused=True`. The error itself is not part of the status, it is only published
   as an Event ([#216]).
 
+[#211]: https://github.com/stackabletech/opensearch-operator/pull/211
 [#212]: https://github.com/stackabletech/opensearch-operator/pull/212
 [#216]: https://github.com/stackabletech/opensearch-operator/pull/216
+
+## [26.7.1] - 2026-12-16
+
+This release only contains dependency updates.
 
 ## [26.11.0] - 2026-11-20
 
